@@ -147,7 +147,7 @@ if (route_api($cfg)) {
     </dialog>
   </main>
 
-  <p class="footer">Sviluppato da Dael Maselli <a href="https://www.github.com/daelmaselli/foto-di-classe" target="_blank" rel="noopener"> (GitHub)</a></p>
+  <p class="footer"><b><a href="https://www.github.com/daelmaselli/foto-di-classe" target="_blank" rel="noopener">Foto di Classe</a></b> &egrave; un software sviluppato da Dael Maselli... con l'aiuto di GitHub Copilot 😉</p>
 
   <script src="assets/app.js?ver=<?= rawurlencode($appJsVersion) ?>"></script>
 </body>
