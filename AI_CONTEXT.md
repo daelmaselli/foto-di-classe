@@ -63,7 +63,9 @@ Vincolo unico:
 
 ## File principali creati
 - `docker-compose.yml`: ambiente locale di test.
-- `Dockerfile`: immagine PHP 8.2 + Apache + SQLite.
+- `docker/nginx/`: configurazione nginx ufficiale.
+- `docker/php-fpm/`: pool php-fpm low-memory con `pm=ondemand`.
+- `docker/php/Dockerfile`: immagine PHP custom con estensioni e tuning inclusi a build-time.
 - `public/index.php`: front controller + UI HTML.
 - `public/.htaccess`: rewrite verso `index.php`.
 - `public/assets/app.js`: logica client-side famiglia/admin.

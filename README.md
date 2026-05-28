@@ -34,29 +34,51 @@ App semplice per raccolta ordini stampa foto scuola:
 Da questa cartella:
 
 ```bash
-docker compose up --build
+cp .env.sample .env
+docker compose up -d
 ```
+
+Stack di default:
+- `php` da build locale (`docker/php/Dockerfile`) basata su `php:8.2-fpm-alpine`
+- `nginx` su `nginx:1.27-alpine`
+
+### Configurazione `.env`
+
+Il compose usa variabili da `.env`:
+- `GLOBAL_ADMIN_PIN`: PIN admin globale (opzionale)
+- `COMPOSE_FILE`: opzionale, per aggiungere override compose
+
+Senza file `.env` vengono avviati sia `php` sia `nginx`.
+
+Se vuoi avviare solo `php-fpm` (es. Apache host esistente), crea `.env` con:
+
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.no-nginx.yml
+```
+
+Nota sul build: le estensioni PHP (`gd`, `pdo_sqlite`) e la configurazione runtime (`logging.ini`, `performance.ini`, `zz-pool.conf`) sono integrate nell'immagine custom. Al primo `docker compose up --build` il build puo richiedere qualche minuto; poi i riavvii non reinstallano nulla.
 
 ### Profilo low-memory (~495 MB RAM)
 
-L'immagine include un profilo conservativo per server con RAM ridotta:
-- Apache prefork limitato a `MaxRequestWorkers 3`
+Il compose include un profilo conservativo per server con RAM ridotta:
+- PHP-FPM `pm=ondemand` (processi creati solo quando servono)
+- `pm.max_children=8` con timeout idle breve
 - PHP `memory_limit=128M`
 - OPcache ridotto (`memory_consumption=32`)
 
-File di tuning:
-- `docker/apache/low-memory.conf`
+File di tuning principali:
+- `docker/php-fpm/zz-pool.conf`
 - `docker/php/performance.ini`
+- `docker/nginx/nginx.conf`
 
 Se hai errori di memoria durante resize immagini, aumenta `memory_limit` (es. `160M`).
-Se vuoi piu concorrenza, aumenta `MaxRequestWorkers` sapendo che cresce la RAM totale usata.
+Se vuoi piu concorrenza, aumenta `pm.max_children` sapendo che cresce la RAM totale usata.
 
-Il compose e configurato in modalita restrittiva:
-- filesystem del container in sola lettura (`read_only: true`)
+Modalita runtime del compose:
 - codice applicativo montato in sola lettura
-- scrittura consentita solo su `storage/data/` (DB SQLite)
+- scrittura DB solo su `storage/data/`
 - `storage/events/` montata in sola lettura
-- path runtime (`/tmp`, `/run`, sessioni PHP) in `tmpfs` interno al container
+- `nginx` in `read_only: true` con `tmpfs` per cache/runtime
 
 Nota: in questa modalita le API admin che modificano file evento (es. salvataggio `children.txt` o `event.json`) non possono scrivere su disco.
 
@@ -65,28 +87,81 @@ Apri:
 
 Credenziali di default (modificabili in `docker-compose.yml`):
 - evento `default`: `user_pin: 1234`, `admin_pin: 9999` in `storage/events/default/config/event.json`
-- admin generale: `GLOBAL_ADMIN_PIN` in `docker-compose.yml` (cambialo subito in produzione)
+- admin generale: `GLOBAL_ADMIN_PIN` in `.env` (cambialo subito in produzione)
 
-## Deploy dietro Apache HTTPS su `/foto-di-classe`
-Se sul server hai gia Apache esposto in HTTPS, puoi mettere questa app dietro reverse proxy su path.
+## Uso con Apache esistente (senza nginx)
+Se vuoi usare un Apache gia installato, puoi tenere acceso solo `php-fpm` nel compose.
 
-1. Avvia il container su loopback (non esporre pubblicamente la porta):
+1. Configura `.env` per disattivare il servizio nginx:
 
-```yaml
-services:
-   app:
-      ports:
-         - "127.0.0.1:43180:80"
+```dotenv
+COMPOSE_FILE=docker-compose.yml:docker-compose.no-nginx.yml
 ```
 
-2. Abilita i moduli Apache necessari sul server host:
+2. Avvia il compose:
 
 ```bash
-sudo a2enmod proxy proxy_http proxy_wstunnel headers rewrite
+docker compose up -d
+```
+
+`php-fpm` resta esposto solo in loopback host su `127.0.0.1:9000`.
+
+3. Abilita i moduli Apache necessari sul server host:
+
+```bash
+sudo a2enmod proxy_fcgi rewrite alias headers
 sudo systemctl reload apache2
 ```
 
-3. Nel VirtualHost HTTPS del sito aggiungi:
+4. Esempio configurazione Apache su path `/foto-di-classe/`:
+
+```apache
+# File applicazione presenti sul server host
+Alias /foto-di-classe /var/www/foto-di-classe/public
+
+<Directory /var/www/foto-di-classe/public>
+    Require all granted
+    Options FollowSymLinks
+    AllowOverride None
+
+    RewriteEngine On
+    RewriteBase /foto-di-classe/
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ /foto-di-classe/index.php [QSA,L]
+</Directory>
+
+# PHP verso il container php-fpm
+ProxyPassMatch ^/foto-di-classe/(.*\.php(/.*)?)$ fcgi://127.0.0.1:9000/var/www/html/public/$1
+```
+
+Con questa modalita:
+- Apache serve gli asset statici
+- tutte le richieste PHP passano a `php-fpm` Docker
+
+## Deploy dietro Apache HTTPS con nginx attivo su `/foto-di-classe`
+Se preferisci mantenere `nginx` nel compose, Apache puo fare da reverse proxy HTTP verso `http://127.0.0.1:43180`.
+
+1. Configura `.env` con profilo nginx attivo:
+
+```dotenv
+COMPOSE_PROFILES=nginx
+```
+
+2. Avvia stack completo:
+
+```bash
+docker compose up -d
+```
+
+3. Abilita moduli Apache:
+
+```bash
+sudo a2enmod proxy proxy_http headers rewrite
+sudo systemctl reload apache2
+```
+
+4. Nel VirtualHost HTTPS aggiungi:
 
 ```apache
 # Redirect comodo senza slash finale

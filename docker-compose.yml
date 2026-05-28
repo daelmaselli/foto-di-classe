@@ -1,11 +1,9 @@
 services:
-  app:
+  php:
     build:
       context: .
-      dockerfile: Dockerfile
-    container_name: foto-di-classe-app
-    ports:
-      - "43180:80"
+      dockerfile: docker/php/Dockerfile
+    container_name: foto-di-classe-php
     environment:
       APP_TIMEZONE: "Europe/Rome"
       EVENTS_DIR: "/var/www/html/storage/events"
@@ -14,11 +12,26 @@ services:
       - ./:/var/www/html:ro
       - ./storage/data:/var/www/html/storage/data:rw
       - ./storage/events:/var/www/html/storage/events:ro
+    ports:
+      - "127.0.0.1:9000:9000"
+    tmpfs:
+      - /tmp
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.27-alpine
+    container_name: foto-di-classe-nginx
+    depends_on:
+      - php
+    ports:
+      - "43180:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     read_only: true
     tmpfs:
       - /tmp
-      - /run
+      - /var/cache/nginx
       - /var/run
-      - /var/lock
-      - /var/lib/php/sessions
     restart: unless-stopped
