@@ -1,0 +1,24 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: foto-di-classe-app
+    ports:
+      - "43180:80"
+    environment:
+      APP_TIMEZONE: "Europe/Rome"
+      EVENTS_DIR: "/var/www/html/storage/events"
+      GLOBAL_ADMIN_PIN: "${GLOBAL_ADMIN_PIN-}"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./storage/data:/var/www/html/storage/data:rw
+      - ./storage/events:/var/www/html/storage/events:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /run
+      - /var/run
+      - /var/lock
+      - /var/lib/php/sessions
+    restart: unless-stopped
