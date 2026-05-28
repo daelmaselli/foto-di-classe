@@ -1,6 +1,6 @@
 # Dati e file generati
-events/*
-!events/default/
+storage/events/*
+!storage/events/default/
 storage/data/*
 *.sqlite
 *.sqlite3
