@@ -922,6 +922,7 @@ function renderGlobalAdminSummary(events) {
         ${childrenMarkup}
         <div class="global-admin-links">
           <a href="api/admin/export?format=csv&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">CSV</a>
+          <a href="api/admin/export?format=child_csv&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">CSV per nominativo</a>
           <a href="api/admin/export?format=script&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">Script ordine</a>
         </div>
       </article>

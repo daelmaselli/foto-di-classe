@@ -908,6 +908,56 @@ function build_order_export_script(array $event, array $rows): string
     return implode("\n", [...$header, ...$body, ...$footer]) . "\n";
 }
 
+function build_child_compact_export_rows(array $rows): array
+{
+    $byChild = [];
+
+    foreach ($rows as $row) {
+        $childName = trim((string) ($row['child_name'] ?? ''));
+        $photoFilename = basename((string) ($row['photo_filename'] ?? ''));
+        $quantity = max(0, (int) ($row['quantity'] ?? 0));
+
+        if ($childName === '' || $photoFilename === '' || $quantity <= 0) {
+            continue;
+        }
+
+        if (!isset($byChild[$childName])) {
+            $byChild[$childName] = [
+                'photos' => [],
+                'total_quantity' => 0,
+            ];
+        }
+
+        $byChild[$childName]['photos'][$photoFilename] = ($byChild[$childName]['photos'][$photoFilename] ?? 0) + $quantity;
+        $byChild[$childName]['total_quantity'] += $quantity;
+    }
+
+    if (empty($byChild)) {
+        return [];
+    }
+
+    ksort($byChild, SORT_NATURAL | SORT_FLAG_CASE);
+
+    $result = [];
+    foreach ($byChild as $childName => $payload) {
+        $photos = $payload['photos'];
+        ksort($photos, SORT_NATURAL | SORT_FLAG_CASE);
+
+        $parts = [];
+        foreach ($photos as $photoFilename => $quantity) {
+            $parts[] = $quantity . ' x ' . $photoFilename;
+        }
+
+        $result[] = [
+            'child_name' => $childName,
+            'photos_summary' => implode("\n", $parts),
+            'total_quantity' => (int) $payload['total_quantity'],
+        ];
+    }
+
+    return $result;
+}
+
 function route_api(array $cfg): bool
 {
     $path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?: '/';
@@ -1337,6 +1387,23 @@ function route_api(array $cfg): bool
 
             if ($format === 'json') {
                 json_response(200, ['success' => true, 'data' => ['rows' => $rows]]);
+                return true;
+            }
+
+            if ($format === 'child_csv' || $format === 'by_child_csv') {
+                $eventPart = sanitize_event_key_for_filename((string) ($event['key'] ?? 'event'));
+                header('Content-Type: text/csv; charset=utf-8');
+                header('Content-Disposition: attachment; filename="export-selezioni-per-nominativo-' . $eventPart . '.csv"');
+
+                $out = fopen('php://output', 'wb');
+                fputcsv($out, ['child_name', 'photos_summary', 'total_quantity']);
+
+                $rowsByChild = build_child_compact_export_rows($rows);
+                foreach ($rowsByChild as $row) {
+                    fputcsv($out, [$row['child_name'], $row['photos_summary'], $row['total_quantity']]);
+                }
+
+                fclose($out);
                 return true;
             }
 
