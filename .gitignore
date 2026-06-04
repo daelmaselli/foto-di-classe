@@ -39,8 +39,8 @@ yarn-error.log*
 *.cer
 *.der
 *.env
-.env
 .env.*
+!.env.example
 secret*
 secrets*
 config.local.*
