@@ -44,7 +44,10 @@ if (route_api($cfg)) {
           <h2 id="event-title">Evento</h2>
           <p id="session-meta" class="msg"></p>
         </div>
-        <button id="logout-btn" class="secondary">Logout</button>
+        <div class="session-actions">
+          <button id="return-global-admin-btn" class="secondary hidden">Torna ad admin globale</button>
+          <button id="logout-btn" class="secondary">Logout</button>
+        </div>
       </div>
     </section>
 
@@ -63,6 +66,10 @@ if (route_api($cfg)) {
         </div>
         <p id="order-state" class="msg order-state"></p>
         <p class="msg">Per scaricare i file clicca sulla foto e seleziona "Scarica File".</p>
+        <div id="autosave-panel" class="autosave-panel is-idle" role="status" aria-live="polite">
+          <strong>Salvataggio automatico</strong>
+          <span id="autosave-panel-text">Modifica le copie: l'ordine si salva da solo, senza pulsante Salva.</span>
+        </div>
         <br />
         <p id="save-status" class="msg save-status-toast hidden" aria-live="polite"></p>
         <br />
@@ -70,8 +77,14 @@ if (route_api($cfg)) {
       </div>
 
       <div class="card">
-        <h2>Riepilogo foto da stampare</h2>
+        <div class="summary-heading">
+          <h2 id="summary-title">Riepilogo ordine</h2>
+        </div>
+        <p class="summary-note">Quando il salvataggio va a buon fine, questo riepilogo mostra ci&ograve; che risulta registrato per il nominativo selezionato.</p>
         <div id="summary"></div>
+        <div class="summary-save-footer">
+          <span class="summary-saved-badge">Ordine salvato automaticamente</span>
+        </div>
       </div>
     </section>
 
@@ -118,6 +131,7 @@ if (route_api($cfg)) {
     <section id="global-admin-section" class="card admin hidden">
       <h2>Admin Generale</h2>
       <p class="msg">Riepilogo rapido degli ordini per evento.</p>
+      <p id="global-admin-msg" class="msg"></p>
       <div id="global-admin-summary" class="global-admin-grid"></div>
     </section>
 

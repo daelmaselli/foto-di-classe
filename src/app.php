@@ -499,6 +499,11 @@ function require_global_admin_auth(): bool
     return get_session_role() === 'global_admin';
 }
 
+function can_return_global_admin(): bool
+{
+    return !empty($_SESSION['global_admin_return']);
+}
+
 function resolve_admin_event_scope(array $cfg, string $requestedEventKey = ''): ?array
 {
     if (require_global_admin_auth()) {
@@ -979,6 +984,7 @@ function route_api(array $cfg): bool
                 'data' => [
                     'event' => null,
                     'role' => 'global_admin',
+                    'can_return_global_admin' => false,
                 ],
             ]);
             return true;
@@ -995,6 +1001,7 @@ function route_api(array $cfg): bool
             'data' => [
                 'event' => get_event_payload($event),
                 'role' => get_session_role(),
+                'can_return_global_admin' => can_return_global_admin(),
             ],
         ]);
         return true;
@@ -1009,6 +1016,7 @@ function route_api(array $cfg): bool
             session_regenerate_id(true);
             $_SESSION['auth'] = true;
             unset($_SESSION['event_key']);
+            unset($_SESSION['global_admin_return']);
             $_SESSION['role'] = 'global_admin';
 
             json_response(200, [
@@ -1033,6 +1041,7 @@ function route_api(array $cfg): bool
         $_SESSION['auth'] = true;
         $_SESSION['event_key'] = $event['key'];
         $_SESSION['role'] = $event['role'];
+        unset($_SESSION['global_admin_return']);
 
         json_response(200, [
             'success' => true,
@@ -1046,7 +1055,7 @@ function route_api(array $cfg): bool
     }
 
     if ($method === 'POST' && $path === '/api/logout') {
-        unset($_SESSION['auth'], $_SESSION['event_key'], $_SESSION['role']);
+        unset($_SESSION['auth'], $_SESSION['event_key'], $_SESSION['role'], $_SESSION['global_admin_return']);
         session_regenerate_id(true);
         json_response(200, ['success' => true, 'data' => ['logged' => false]]);
         return true;
@@ -1255,12 +1264,13 @@ function route_api(array $cfg): bool
         $_SESSION['auth'] = true;
         $_SESSION['event_key'] = $event['key'];
         $_SESSION['role'] = 'admin';
+        unset($_SESSION['global_admin_return']);
         json_response(200, ['success' => true, 'data' => ['logged' => true, 'event' => get_event_payload($event)]]);
         return true;
     }
 
     if ($method === 'POST' && $path === '/api/admin/logout') {
-        unset($_SESSION['auth'], $_SESSION['event_key'], $_SESSION['role']);
+        unset($_SESSION['auth'], $_SESSION['event_key'], $_SESSION['role'], $_SESSION['global_admin_return']);
         session_regenerate_id(true);
         json_response(200, ['success' => true, 'data' => ['logged' => false]]);
         return true;
@@ -1288,6 +1298,63 @@ function route_api(array $cfg): bool
         } catch (Throwable $e) {
             db_failure_response($e, 'riepilogo admin generale');
         }
+        return true;
+    }
+
+    if ($method === 'POST' && $path === '/api/admin/open-event') {
+        if (!require_global_admin_auth()) {
+            json_response(401, ['success' => false, 'error' => 'Accesso admin generale negato']);
+            return true;
+        }
+
+        $body = read_json_body();
+        $eventKey = trim((string) ($body['event_key'] ?? ''));
+        $event = $eventKey === '' ? null : get_event_by_key($cfg, $eventKey);
+        if ($event === null) {
+            json_response(404, ['success' => false, 'error' => 'Evento non trovato']);
+            return true;
+        }
+
+        session_regenerate_id(true);
+        $_SESSION['auth'] = true;
+        $_SESSION['event_key'] = $event['key'];
+        $_SESSION['role'] = 'admin';
+        $_SESSION['global_admin_return'] = true;
+        $event['role'] = 'admin';
+
+        json_response(200, [
+            'success' => true,
+            'data' => [
+                'logged' => true,
+                'role' => 'admin',
+                'event' => get_event_payload($event),
+                'can_return_global_admin' => true,
+            ],
+        ]);
+        return true;
+    }
+
+    if ($method === 'POST' && $path === '/api/admin/return-global') {
+        if (!require_admin_auth() || !can_return_global_admin()) {
+            json_response(401, ['success' => false, 'error' => 'Ritorno ad admin globale non disponibile']);
+            return true;
+        }
+
+        session_regenerate_id(true);
+        $_SESSION['auth'] = true;
+        unset($_SESSION['event_key']);
+        unset($_SESSION['global_admin_return']);
+        $_SESSION['role'] = 'global_admin';
+
+        json_response(200, [
+            'success' => true,
+            'data' => [
+                'logged' => true,
+                'role' => 'global_admin',
+                'event' => null,
+                'can_return_global_admin' => false,
+            ],
+        ]);
         return true;
     }
 

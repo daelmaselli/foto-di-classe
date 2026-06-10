@@ -55,6 +55,14 @@ body {
   gap: 8px;
 }
 
+.session-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
 .photo-image-button {
   display: block;
   width: 100%;
@@ -192,6 +200,49 @@ button:disabled {
   font-size: 1.5rem;
 }
 
+.autosave-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid #9ccbc5;
+  border-left: 4px solid var(--accent);
+  border-radius: 10px;
+  background: #ecfdf9;
+  color: #134e4a;
+}
+
+.autosave-panel strong {
+  flex: 0 0 auto;
+}
+
+.autosave-panel span {
+  line-height: 1.35;
+}
+
+.autosave-panel.is-saving,
+.autosave-panel.is-warn {
+  border-color: #f59e0b;
+  border-left-color: #d97706;
+  background: #fffbeb;
+  color: #92400e;
+}
+
+.autosave-panel.is-saved {
+  border-color: #86efac;
+  border-left-color: #16a34a;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.autosave-panel.is-error {
+  border-color: #fca5a5;
+  border-left-color: var(--danger);
+  background: #fef2f2;
+  color: var(--danger);
+}
+
 .save-status-toast.ok {
   color: #fff;
   background: rgba(15, 118, 110, 0.96);
@@ -211,6 +262,36 @@ button:disabled {
 
 .summary-card-body {
   padding: 8px;
+}
+
+.summary-heading {
+  display: block;
+}
+
+.summary-heading h2 {
+  margin: 0;
+}
+
+.summary-save-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
+.summary-saved-badge {
+  flex: 0 0 auto;
+  border: 1px solid #86efac;
+  border-radius: 999px;
+  padding: 4px 10px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.summary-note {
+  margin: 8px 0 12px;
+  color: #475467;
 }
 
 .summary-total {
@@ -258,6 +339,22 @@ button:disabled {
   flex-wrap: wrap;
   gap: 10px;
   margin-top: 12px;
+}
+
+.global-admin-open-link {
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.global-admin-open-link:disabled {
+  cursor: wait;
+  opacity: 0.75;
 }
 
 .photo-name {
@@ -484,6 +581,15 @@ td {
   .toolbar {
     flex-direction: column;
     align-items: flex-start;
+  }
+
+  .session-actions {
+    justify-content: flex-start;
+  }
+
+  .autosave-panel {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .image-dialog-controls {

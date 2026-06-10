@@ -3,7 +3,7 @@
   "user_pin": "1111",
   "admin_pin": "9999",
   "open": true,
-  "deadline": "2026-06-05T23:59:00",
+  "deadline": "2027-06-05T23:59:00",
   "children_file": "config/children.txt",
   "photos_dir": "photos"
 }

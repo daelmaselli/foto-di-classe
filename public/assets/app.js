@@ -6,6 +6,7 @@ const state = {
   open: true,
   event: null,
   role: "",
+  canReturnGlobalAdmin: false,
   dialogIndex: -1,
   dialogLoadToken: 0,
   saveStatusTimer: null,
@@ -13,6 +14,7 @@ const state = {
 
 const SAVE_RETRY_DELAYS_MS = [180, 420];
 const AUTO_SUBMIT_BLUR_DELAY_MS = 3000;
+const AUTOSAVE_DEFAULT_TEXT = "Modifica le copie: l'ordine si salva da solo, senza pulsante Salva.";
 
 const fullImagePreloadState = new Map();
 const fullImagePreloadPromises = new Map();
@@ -52,10 +54,11 @@ function childCookieName(eventKey) {
   return `foto_child_${eventKey || 'legacy'}`;
 }
 
-function setAppState(event, role) {
+function setAppState(event, role, options = {}) {
   state.event = event || null;
   state.role = role || "";
   state.open = !!event?.open;
+  state.canReturnGlobalAdmin = !!options.canReturnGlobalAdmin;
 }
 
 function showLoggedOutState() {
@@ -64,6 +67,7 @@ function showLoggedOutState() {
   document.getElementById("family-app").classList.add("hidden");
   document.getElementById("admin-section").classList.add("hidden");
   document.getElementById("global-admin-section").classList.add("hidden");
+  document.getElementById("return-global-admin-btn").classList.add("hidden");
 }
 
 function showLoggedInState() {
@@ -72,6 +76,7 @@ function showLoggedInState() {
   document.getElementById("family-app").classList.toggle("hidden", state.role === "global_admin");
   document.getElementById("admin-section").classList.toggle("hidden", state.role !== "admin");
   document.getElementById("global-admin-section").classList.toggle("hidden", state.role !== "global_admin");
+  document.getElementById("return-global-admin-btn").classList.toggle("hidden", !(state.role === "admin" && state.canReturnGlobalAdmin));
 }
 
 function updateSessionBar() {
@@ -90,7 +95,9 @@ function updateSessionBar() {
   }
 
   title.textContent = state.event.title || state.event.key || "Evento";
-  meta.textContent = state.role === "admin" ? "Accesso admin" : "Accesso famiglia";
+  meta.textContent = state.role === "admin"
+    ? (state.canReturnGlobalAdmin ? "Accesso admin - aperto da admin globale" : "Accesso admin")
+    : "Accesso famiglia";
 }
 
 async function api(path, options = {}) {
@@ -140,6 +147,15 @@ function isTransientSaveError(error) {
 function msg(el, text, ok = false) {
   el.textContent = text;
   el.classList.toggle("ok", ok);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
 }
 
 function getActiveSaveStatusElements() {
@@ -198,6 +214,46 @@ function setSaveStatus(text, type = "error", autoClearMs = 0) {
       setSaveStatus("");
     }, autoClearMs);
   }
+}
+
+function setAutosaveStatus(text = AUTOSAVE_DEFAULT_TEXT, type = "idle") {
+  const panel = document.getElementById("autosave-panel");
+  const textEl = document.getElementById("autosave-panel-text");
+  if (!panel || !textEl) {
+    return;
+  }
+
+  const validTypes = ["idle", "saving", "saved", "warn", "error"];
+  const normalizedType = validTypes.includes(type) ? type : "idle";
+  textEl.textContent = text;
+  panel.classList.remove("is-idle", "is-saving", "is-saved", "is-warn", "is-error");
+  panel.classList.add(`is-${normalizedType}`);
+}
+
+function formatSavedClock(date = new Date()) {
+  return new Intl.DateTimeFormat("it-IT", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).format(date);
+}
+
+function markAutosaveSaved() {
+  setAutosaveStatus(`Salvato alle ${formatSavedClock()}. Il riepilogo in fondo \u00e8 aggiornato.`, "saved");
+}
+
+function setAutosaveHintForCurrentState() {
+  if (!state.childName) {
+    setAutosaveStatus("Scegli un nominativo: poi ogni modifica alle copie verr\u00e0 salvata automaticamente.", "idle");
+    return;
+  }
+
+  if (!state.open) {
+    setAutosaveStatus("Ordini chiusi: il riepilogo mostra le copie gi\u00e0 salvate.", "warn");
+    return;
+  }
+
+  setAutosaveStatus("Ogni modifica alle copie viene salvata automaticamente. Il riepilogo mostra solo dati gi\u00e0 salvati.", "idle");
 }
 
 function getSelectedChild() {
@@ -288,7 +344,9 @@ function validateChildSelection(showError = true) {
 
 async function loadConfig() {
   const data = await api("api/config");
-  setAppState(data.event || null, data.role || data.event?.role || "");
+  setAppState(data.event || null, data.role || data.event?.role || "", {
+    canReturnGlobalAdmin: data.can_return_global_admin,
+  });
   updateSessionBar();
   showLoggedInState();
 
@@ -302,6 +360,7 @@ async function loadConfig() {
   } else {
     msg(orderState, "Ordini chiusi");
   }
+  setAutosaveHintForCurrentState();
 }
 
 async function loadChildren() {
@@ -332,6 +391,7 @@ async function loadChildren() {
   state.childName = select.value || "";
   state.childLocked = !!state.childName;
   updateChildLockUI();
+  setAutosaveHintForCurrentState();
 }
 
 async function loadPhotos() {
@@ -396,6 +456,17 @@ function syncGalleryCard(photoFilename, quantity) {
   card.classList.toggle("selected", qty > 0);
 }
 
+function updateSummaryTitle() {
+  const titleEl = document.getElementById("summary-title");
+  if (!titleEl) {
+    return;
+  }
+
+  titleEl.textContent = state.childName
+    ? `Riepilogo ordine per ${state.childName}`
+    : "Riepilogo ordine";
+}
+
 async function updateQuantity(photoFilename, quantity, refreshGallery = false) {
   const clamped = clampQuantity(quantity);
   await saveQuantity(photoFilename, clamped);
@@ -456,12 +527,15 @@ function renderGallery() {
       input.value = val;
       input.disabled = true;
       setSaveStatus("Salvataggio in corso...", "warn");
+      setAutosaveStatus("Salvataggio in corso: il riepilogo si aggiorna subito dopo.", "saving");
       try {
         await updateQuantity(photo.filename, val);
         setSaveStatus("Salvataggio completato.", "ok", 1800);
+        markAutosaveSaved();
       } catch (err) {
         input.value = previousValue;
         setSaveStatus((err && err.message) ? `${err.message} Modifica non salvata.` : "Errore salvataggio. Modifica non salvata.", "error");
+        setAutosaveStatus("Modifica non salvata. Il riepilogo resta fermo all'ultimo salvataggio riuscito.", "error");
         renderGallery();
         renderSummary();
       } finally {
@@ -470,6 +544,7 @@ function renderGallery() {
     });
 
     input.addEventListener("input", () => {
+      setAutosaveStatus("Modifica rilevata: salvo automaticamente quando esci dal campo o tra pochi secondi.", "saving");
       scheduleQuantityAutoBlur(input);
     });
 
@@ -493,6 +568,7 @@ function renderGallery() {
 
 function renderSummary() {
   const summaryEl = document.getElementById("summary");
+  updateSummaryTitle();
   if (!state.childName) {
     summaryEl.innerHTML = "<p class=\"msg\">Seleziona prima un nominativo.</p>";
     validateChildSelection(true);
@@ -760,15 +836,18 @@ document.getElementById("image-qty-input").addEventListener("change", async (eve
   input.classList.toggle("qty-positive", value > 0);
   input.disabled = true;
   setSaveStatus("Salvataggio in corso...", "warn");
+  setAutosaveStatus("Salvataggio in corso: il riepilogo si aggiorna subito dopo.", "saving");
 
   const photo = state.photos[state.dialogIndex];
   try {
     await updateQuantity(photo.filename, value);
     setSaveStatus("Salvataggio completato.", "ok", 1800);
+    markAutosaveSaved();
   } catch (err) {
     input.value = previousValue;
     input.classList.toggle("qty-positive", previousValue > 0);
     setSaveStatus((err && err.message) ? `${err.message} Modifica non salvata.` : "Errore salvataggio. Modifica non salvata.", "error");
+    setAutosaveStatus("Modifica non salvata. Il riepilogo resta fermo all'ultimo salvataggio riuscito.", "error");
     renderGallery();
     renderSummary();
   } finally {
@@ -777,6 +856,7 @@ document.getElementById("image-qty-input").addEventListener("change", async (eve
 });
 
 document.getElementById("image-qty-input").addEventListener("input", (event) => {
+  setAutosaveStatus("Modifica rilevata: salvo automaticamente quando esci dal campo o tra pochi secondi.", "saving");
   scheduleQuantityAutoBlur(event.currentTarget);
 });
 
@@ -826,12 +906,15 @@ async function bootstrapFamilyApp() {
   await loadChildren();
   await loadPhotos();
 
+  let selectionsLoadOk = true;
   if (state.childName) {
     try {
       await loadSelections();
     } catch (err) {
       msg(document.getElementById("child-msg"), err.message || "Errore caricamento selezioni.");
       state.selections = new Map();
+      selectionsLoadOk = false;
+      setAutosaveStatus("Non riesco a leggere le copie salvate. Riprova con Ricarica.", "error");
     }
   }
 
@@ -839,6 +922,9 @@ async function bootstrapFamilyApp() {
   renderSummary();
   validateChildSelection(false);
   updateChildLockUI();
+  if (selectionsLoadOk) {
+    setAutosaveHintForCurrentState();
+  }
 
   if (state.role === "admin") {
     document.getElementById("admin-panel").classList.remove("hidden");
@@ -860,6 +946,7 @@ async function bootstrapFamilyApp() {
       deleteCookie(childCookieName(state.event?.key));
       state.childLocked = false;
       updateChildLockUI();
+      setAutosaveHintForCurrentState();
       renderGallery();
       renderSummary();
       return;
@@ -871,11 +958,13 @@ async function bootstrapFamilyApp() {
     try {
       await loadSelections();
       msg(document.getElementById("child-msg"), "", true);
+      setAutosaveHintForCurrentState();
       renderGallery();
       renderSummary();
     } catch (err) {
       state.selections = new Map();
       msg(document.getElementById("child-msg"), err.message || "Errore caricamento selezioni.");
+      setAutosaveStatus("Non riesco a leggere le copie salvate. Riprova con Ricarica.", "error");
       renderGallery();
       renderSummary();
     }
@@ -888,9 +977,11 @@ async function bootstrapFamilyApp() {
       await loadSelections();
       msg(document.getElementById("child-msg"), "", true);
       setSaveStatus("Dati aggiornati.", "ok", 1500);
+      setAutosaveStatus("Dati ricaricati dal database. Il riepilogo mostra le copie salvate.", "saved");
     } catch (err) {
       msg(document.getElementById("child-msg"), err.message || "Errore aggiornamento dati.");
       setSaveStatus((err && err.message) ? err.message : "Errore aggiornamento dati.", "error");
+      setAutosaveStatus("Aggiornamento non riuscito. Il riepilogo resta fermo all'ultimo dato caricato.", "error");
     }
     renderGallery();
     renderSummary();
@@ -908,26 +999,47 @@ function renderGlobalAdminSummary(events) {
   container.innerHTML = events.map((entry) => {
     const event = entry.event || {};
     const children = Array.isArray(entry.children) ? entry.children : [];
+    const eventKey = String(event.key || "");
+    const eventTitle = event.title || event.key || "Evento";
+    const encodedEventKey = encodeURIComponent(eventKey);
+    const escapedEventKey = escapeHtml(eventKey);
     const childrenMarkup = children.length
-      ? `<ul class="global-admin-children">${children.map((child) => `<li><strong>${child.child_name}</strong>: ${child.quantity}</li>`).join("")}</ul>`
+      ? `<ul class="global-admin-children">${children.map((child) => `<li><strong>${escapeHtml(child.child_name)}</strong>: ${Number(child.quantity || 0)}</li>`).join("")}</ul>`
       : '<p class="msg">Nessun ordine salvato.</p>';
 
     return `
       <article class="global-admin-card">
-        <h3>${event.title || event.key || "Evento"}</h3>
+        <h3>${escapeHtml(eventTitle)}</h3>
         <p class="global-admin-meta">
           <span>Foto ordinate: ${entry.ordered_photos_count || 0}</span>
           <span>Totale stampe: ${entry.total_copies || 0}</span>
         </p>
         ${childrenMarkup}
         <div class="global-admin-links">
-          <a href="api/admin/export?format=csv&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">CSV</a>
-          <a href="api/admin/export?format=child_csv&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">CSV per nominativo</a>
-          <a href="api/admin/export?format=script&event_key=${encodeURIComponent(event.key || "")}" target="_blank" rel="noopener">Script ordine</a>
+          <button type="button" class="global-admin-open-link" data-event-key="${escapedEventKey}">Admin evento</button>
+          <a href="api/admin/export?format=csv&event_key=${encodedEventKey}" target="_blank" rel="noopener">CSV</a>
+          <a href="api/admin/export?format=child_csv&event_key=${encodedEventKey}" target="_blank" rel="noopener">CSV per nominativo</a>
+          <a href="api/admin/export?format=script&event_key=${encodedEventKey}" target="_blank" rel="noopener">Script ordine</a>
         </div>
       </article>
     `;
   }).join("");
+}
+
+async function openEventAdmin(eventKey) {
+  await api("api/admin/open-event", {
+    method: "POST",
+    body: JSON.stringify({ event_key: eventKey }),
+  });
+
+  deleteCookie(COOKIE_PIN);
+  window.location.reload();
+}
+
+async function returnToGlobalAdmin() {
+  await api("api/admin/return-global", { method: "POST" });
+  deleteCookie(COOKIE_PIN);
+  window.location.reload();
 }
 
 async function loadGlobalAdminSummary() {
@@ -935,10 +1047,55 @@ async function loadGlobalAdminSummary() {
   renderGlobalAdminSummary(data.events || []);
 }
 
+function setupGlobalAdmin() {
+  const container = document.getElementById("global-admin-summary");
+  const statusEl = document.getElementById("global-admin-msg");
+  if (!container) {
+    return;
+  }
+
+  container.addEventListener("click", async (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+
+    const button = event.target.closest(".global-admin-open-link");
+    if (!button) {
+      return;
+    }
+
+    const eventKey = button.dataset.eventKey || "";
+    if (!eventKey) {
+      return;
+    }
+
+    const previousText = button.textContent;
+    button.disabled = true;
+    button.textContent = "Apro admin...";
+    if (statusEl) {
+      msg(statusEl, "Apro la pagina admin dell'evento...", true);
+    }
+
+    try {
+      await openEventAdmin(eventKey);
+      if (statusEl) {
+        msg(statusEl, "", true);
+      }
+    } catch (err) {
+      button.disabled = false;
+      button.textContent = previousText;
+      if (statusEl) {
+        msg(statusEl, err.message || "Impossibile aprire l'admin dell'evento.");
+      }
+    }
+  });
+}
+
 function setupFamilyLogin() {
   const pinBtn = document.getElementById("pin-btn");
   const pinInput = document.getElementById("pin-input");
   const pinMsg = document.getElementById("pin-msg");
+  const returnGlobalBtn = document.getElementById("return-global-admin-btn");
 
   showLoggedOutState();
   pinInput.value = getCookie(COOKIE_PIN);
@@ -977,11 +1134,28 @@ function setupFamilyLogin() {
     pinBtn.click();
   });
 
+  returnGlobalBtn.addEventListener("click", async () => {
+    const previousText = returnGlobalBtn.textContent;
+    returnGlobalBtn.disabled = true;
+    returnGlobalBtn.textContent = "Torno...";
+    try {
+      await returnToGlobalAdmin();
+    } catch (err) {
+      returnGlobalBtn.disabled = false;
+      returnGlobalBtn.textContent = previousText;
+      setSaveStatus(err.message || "Impossibile tornare ad admin globale.", "error");
+    }
+  });
+
   const savedPin = getCookie(COOKIE_PIN).trim();
   if (savedPin) {
     doLogin(savedPin).catch(() => {
       clearFamilyCookies();
       msg(pinMsg, "Sessione non ripristinata: inserisci di nuovo il PIN.");
+      showLoggedOutState();
+    });
+  } else {
+    bootstrapFamilyApp().catch(() => {
       showLoggedOutState();
     });
   }
@@ -1071,3 +1245,4 @@ function setupAdmin() {
 
 setupFamilyLogin();
 setupAdmin();
+setupGlobalAdmin();
