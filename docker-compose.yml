@@ -3,30 +3,25 @@ services:
     build:
       context: .
       dockerfile: docker/php/Dockerfile
-    container_name: foto-di-classe-php
+    restart: unless-stopped
     environment:
-      APP_TIMEZONE: "Europe/Rome"
-      EVENTS_DIR: "/var/www/html/storage/events"
-      GLOBAL_ADMIN_PIN: "${GLOBAL_ADMIN_PIN-}"
+      APP_TIMEZONE: Europe/Rome
+      EVENTS_DIR: /var/www/html/storage/events
+      GLOBAL_ADMIN_PIN: ${GLOBAL_ADMIN_PIN:-}
     volumes:
       - ./:/var/www/html:ro
       - ./storage/events:/var/www/html/storage/events:ro
-      # La cartella data contiene i database SQLite e la cache delle
-      # immagini ridimensionate, quindi deve essere scrivibile da php-fpm
-      # Deve essere montata in lettura-scrittura (rw) e avere permessi di
-      # scrittura per l'utente www-data (uid 82) all'interno del container.
-      # ESEGUIRE QUINDI ### chown -R 82:82 ./storage/data ### sul host per
-      # garantire i permessi corretti.
       - ./storage/data:/var/www/html/storage/data:rw
     ports:
       - "127.0.0.1:9000:9000"
     tmpfs:
       - /tmp
-    restart: unless-stopped
+    networks:
+      - default
 
   nginx:
     image: nginx:1.27-alpine
-    container_name: foto-di-classe-nginx
+    restart: unless-stopped
     depends_on:
       - php
     ports:
@@ -40,4 +35,5 @@ services:
       - /tmp
       - /var/cache/nginx
       - /var/run
-    restart: unless-stopped
+    networks:
+      - default
