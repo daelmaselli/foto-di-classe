@@ -38,8 +38,14 @@ cp .env.sample .env
 docker compose up -d
 ```
 
+Per configurazioni specifiche della macchina, come Traefik, usa il file
+`docker-compose.override.yml`: Docker Compose lo carica automaticamente insieme
+al file base e Git lo ignora. Se imposti `COMPOSE_FILE`, includi esplicitamente
+anche l'override desiderato. Per rimuovere le porte del file base nell'override
+si può usare `ports: !reset []` (richiede Docker Compose 2.24.4 o successivo).
+
 Stack di default:
-- `php` da build locale (`docker/php/Dockerfile`) basata su `php:8.2-fpm-alpine`
+- `php` da build locale (`docker/php/Dockerfile`) basata su `php:8.6-fpm-alpine`
 - `nginx` su `nginx:1.27-alpine`
 
 ### Configurazione `.env`
@@ -218,6 +224,23 @@ Le varianti sono salvate in `storage/data/image-cache/<evento>/<variant>_w...h..
 Se cambi dimensioni o qualità, verra usata automaticamente una nuova sottocartella cache.
 
 ## Flusso rapido test
+
+### Test automatici
+
+Per compilare l'immagine ed eseguire i test di integrazione in un container
+temporaneo, dalla cartella del progetto:
+
+```bash
+docker compose build php
+docker run --rm -v "$PWD:/app:ro" -w /app foto-di-classe-php sh tests/run.sh
+```
+
+I test creano un evento, foto e database temporanei nel container; non usano
+né modificano i dati reali. Verificano accesso, nominativi UTF-8, foto,
+salvataggio, riepilogo ed export admin. Non sostituiscono una prova manuale
+dell'interfaccia e dei percorsi di deploy.
+
+### Prova manuale
 1. Copia qualche immagine in `storage/events/default/photos/`.
 2. Avvia i container.
 3. Entra con PIN in area famiglie.

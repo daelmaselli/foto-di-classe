@@ -6,6 +6,7 @@ storage/data/*
 *.sqlite3
 *.db
 *.sql
+!db/schema.sql
 *.bak
 *.backup
 
@@ -29,6 +30,7 @@ yarn-debug.log*
 yarn-error.log*
 
 # File sensibili e credenziali personali
+docker-compose.override.yml
 .env
 .env.local
 *.key
